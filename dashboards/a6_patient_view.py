@@ -136,12 +136,17 @@ def _tab_health_overview(pid, patient_name):
 
     # ── Active Alerts Summary ─────────────────────────────────────────────
     st.markdown("### 🔔 Alert Summary")
-    active_alerts = get_active_alerts(pid)
-    if active_alerts:
-        critical = sum(1 for a in active_alerts if a.get("severity_level") == "Critical")
-        high = sum(1 for a in active_alerts if a.get("severity_level") == "High")
-        medium = sum(1 for a in active_alerts if a.get("severity_level") == "Medium")
-        low = sum(1 for a in active_alerts if a.get("severity_level") == "Low")
+    
+    # Fetch all ongoing alerts but filter them by status
+    all_ongoing = get_active_alerts(pid)
+    true_active = [a for a in all_ongoing if a.get("status") == "Active"]
+    in_progress = [a for a in all_ongoing if a.get("status") == "Acknowledged"]
+
+    if true_active:
+        critical = sum(1 for a in true_active if a.get("severity_level") == "Critical")
+        high = sum(1 for a in true_active if a.get("severity_level") == "High")
+        medium = sum(1 for a in true_active if a.get("severity_level") == "Medium")
+        low = sum(1 for a in true_active if a.get("severity_level") == "Low")
 
         ac1, ac2, ac3, ac4 = st.columns(4)
         ac1.metric("⛔ Critical", critical)
@@ -149,10 +154,12 @@ def _tab_health_overview(pid, patient_name):
         ac3.metric("🟠 Medium", medium)
         ac4.metric("🟡 Low", low)
 
-        st.info(f"💡 You have **{len(active_alerts)}** active alert(s). Go to the **My Alerts** tab for details.")
+        st.warning(f"💡 You have **{len(true_active)}** new alert(s) needing attention.")
+    elif in_progress:
+        # Reassure the patient if all alerts are already being handled
+        st.info(f"👨‍⚕️ You have **{len(in_progress)}** alert(s) currently being reviewed by your doctor.")
     else:
         st.success("✅ No active alerts. All your vitals are within normal ranges!")
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # TAB 2: MY VITALS
@@ -238,16 +245,16 @@ def _tab_my_vitals(pid):
 def _tab_my_alerts(pid):
     st.subheader("🔔 My Alerts")
 
-    alerts = get_active_alerts(pid)
+    all_ongoing = get_active_alerts(pid)
+    true_active = [a for a in all_ongoing if a.get("status") == "Active"]
+    acknowledged = [a for a in all_ongoing if a.get("status") == "Acknowledged"]
 
-    if not alerts:
+    if not all_ongoing:
         st.success("✅ You have no active alerts. All your vitals are within normal ranges!")
         return
 
-    st.caption(f"Showing {len(alerts)} active alert(s)")
-    st.divider()
-
-    for alert in alerts:
+    # Internal helper to keep the rendering clean
+    def render_alert_row(alert):
         sev = alert.get("severity_level", "Medium")
         icon = {"Low": "🟡", "Medium": "🟠", "High": "🔴", "Critical": "⛔"}.get(sev, "🟠")
         status = alert.get("status", "Active")
@@ -273,6 +280,19 @@ def _tab_my_alerts(pid):
 
         st.markdown("---")
 
+    # Render true active alerts first
+    if true_active:
+        st.markdown(f"#### 🔴 Action Required ({len(true_active)})")
+        for alert in true_active:
+            render_alert_row(alert)
+
+    # Render acknowledged alerts in a reassuring section
+    if acknowledged:
+        st.markdown(f"#### 👨‍⚕️ Under Doctor Review ({len(acknowledged)})")
+        st.info("Your care team has seen these alerts and is actively working on them.")
+        for alert in acknowledged:
+            render_alert_row(alert)
+
     # Legend
     st.markdown("#### 📖 Understanding Alert Levels")
     lc1, lc2, lc3, lc4 = st.columns(4)
@@ -280,7 +300,6 @@ def _tab_my_alerts(pid):
     lc2.markdown("🟠 **Medium**\nNeeds monitoring")
     lc3.markdown("🔴 **High**\nMedical review needed")
     lc4.markdown("⛔ **Critical**\nImmediate attention")
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # TAB 4: HEALTH TRENDS
